@@ -445,6 +445,18 @@ function javascriptCompletions(
 
   const out: CompletionItem[] = [];
 
+  if (ctx.inString && ctx.callMethod === 'getVar') {
+    const vars = {
+      rogue_floor: '当前层号，从 1 起', rogue_camp: '是否处于层间营地',
+      rogue_run: '本轮闯关标识，跨层不变', rogue_rewards: '本层是否可发房间奖励',
+      rogue_root_seed: '首层种子字符串', rogue_seed: '当前层种子字符串',
+      rogue_room: '当前 room_N', rogue_template: '当前房间模板名',
+      rogue_wave: '战斗波次，从 1 起', rogue_cleared: '本层已清房间数，不含出生房',
+    };
+    return Object.entries(vars).filter(([k]) => k.startsWith(ctx.word)).map(([label, detail]) =>
+      ({ label, detail, kind: CompletionItemKind.Variable, textEdit: TextEdit.replace(range, label) }));
+  }
+
   // 选择器（action.message('@…') 这类）—— 只有真的打了 @ 才给选择器，
   // 否则 `action.spawn_group('')` 这种位置会被选择器列表淹没，看不到组名。
   if (ctx.inString && ctx.word.startsWith('@')) {

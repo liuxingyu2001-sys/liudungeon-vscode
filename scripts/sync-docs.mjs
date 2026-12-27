@@ -30,14 +30,14 @@ if (!existsSync(SRC)) {
     process.exit(2);
 }
 
-const srcFiles = readdirSync(SRC).filter((f) => f.endsWith('.md')).sort();
+const srcFiles = readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith('.md')).sort();
 if (srcFiles.length === 0) {
     console.error('插件文档目录里没有 .md: ' + SRC);
     process.exit(2);
 }
 
 mkdirSync(DST, { recursive: true });
-const dstFiles = readdirSync(DST).filter((f) => f.endsWith('.md')).sort();
+const dstFiles = readdirSync(DST, { recursive: true }).filter((f) => f.endsWith('.md')).sort();
 
 const stale = [];
 const added = [];
@@ -68,6 +68,7 @@ for (const f of srcFiles) {
     const want = readFileSync(join(SRC, f), 'utf8');
     const path = join(DST, f);
     if (existsSync(path) && readFileSync(path, 'utf8') === want) continue;
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, want);
     console.log('已更新 docs/' + f);
     changed++;

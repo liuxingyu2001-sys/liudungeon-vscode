@@ -744,6 +744,32 @@
       "category": "塔防查询",
       "aliases": [],
       "example": "dungeon.getTowerAlive()"
+    },
+    {
+      "name": "getTowerLevel",
+      "signature": "getTowerLevel(point)",
+      "params": [
+        {
+          "name": "point",
+          "type": "文本",
+          "doc": "炮位名"
+        }
+      ],
+      "returns": "int",
+      "doc": "读取指定炮位的等级",
+      "category": "副本",
+      "aliases": [],
+      "example": "dungeon.getTowerLevel(point)"
+    },
+    {
+      "name": "getTowerCount",
+      "signature": "getTowerCount()",
+      "params": [],
+      "returns": "int",
+      "doc": "读取当前炮塔数量",
+      "category": "副本",
+      "aliases": [],
+      "example": "dungeon.getTowerCount()"
     }
   ],
   "selectors": [],

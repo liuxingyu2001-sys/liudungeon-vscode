@@ -99,6 +99,7 @@ export function computeDiagnostics(input: DiagnosticsInput): Diagnostic[] {
   // ---------- 6b：插件根本不读的键（写错只会被静默忽略）----------
   if (input.options.unknownKeys) {
     out.push(...checkUnknownKeys(name, lines, scriptRanges));
+    if (name === 'rogue.yml' || name === 'room.yml') out.push(...checkRogue(name, input.text));
     out.push(...checkContainerMixedWithRoot(name, lines, scriptRanges));
   }
 
@@ -1630,6 +1631,62 @@ function checkDuplicateNames(
         code: 'duplicate-name',
       });
     }
+  }
+  return out;
+}
+
+function checkRogue(name: string, text: string): Diagnostic[] {
+  const doc = parseDocument(text, { intAsBigInt: true });
+  if (doc.errors.length || !(doc.contents instanceof YAMLMap)) return [];
+  const out: Diagnostic[] = [];
+  const read = (path: string) => doc.getIn(path.split('.'));
+  const warn = (path: string, message: string) => {
+    const node = doc.getIn(path.split('.'), true) ?? doc.contents;
+    out.push(diagAt(text, node, DiagnosticSeverity.Error, message, 'rogue-config'));
+  };
+  function integer(path: string, min: number, max: number): number | undefined {
+    const value = read(path);
+    if (value === undefined) return;
+    if (typeof value === 'bigint' && value >= min && value <= max) return Number(value);
+    warn(path, path + ' 需要 ' + min + '～' + max + ' 的整数');
+  }
+  if (name === 'rogue.yml') {
+    if (read('enabled') === false) return [];
+    if (typeof read('enabled') !== 'boolean') warn('enabled', '请显式设置 enabled 为 true 或 false');
+    const size = integer('size', 11, 31);
+    if (size && size % 2 === 0) warn('size', '房间边长必须为奇数');
+    const main = integer('main_rooms', 3, 16);
+    integer('branches', 0, main ? Math.min(16 - main, (main - 2) * 2) : 13);
+    integer('gather_seconds', 0, 15);
+    const seed = read('seed');
+    if (seed !== undefined && (typeof seed !== 'bigint' ||
+        seed < BigInt('-9223372036854775808') || seed > BigInt('9223372036854775807')))
+      warn('seed', '请使用有符号 64 位整数种子');
+    if (read('endless') !== undefined && typeof read('endless.enabled') !== 'boolean')
+      warn('endless', 'endless 段内必须设置 enabled 布尔值');
+    if (read('endless.enabled') === true) {
+      integer('endless.camp_seconds', 5, 120);
+      integer('endless.health_step', 0, 100);
+      integer('endless.damage_step', 0, 100);
+      integer('endless.scale_cap', 1, 100);
+      integer('endless.reward_floors', 0, 100);
+    }
+  } else {
+    integer('weight', 1, 10000);
+    integer('limit', 1, 16);
+    const type = String(read('type')).toUpperCase();
+    if (!['START', 'FIGHT', 'ELITE', 'CACHE', 'BOSS'].includes(type)) warn('type', '未知房间类型');
+    if (type === 'CACHE' && !read('reward')) warn('type', '宝库必须配置 reward');
+    if (type === 'START' && read('reward')) warn('reward', '出生房不能发放奖励');
+    const waves = read('waves');
+    if (waves instanceof YAMLMap) {
+      if (['START', 'CACHE'].includes(type) && waves.items.length) warn('waves', '出生房和宝库不能配置战斗波次');
+      if (waves.items.length > 8) warn('waves', '最多 8 波');
+      const last = waves.items[waves.items.length - 1]?.value;
+      if (type === 'BOSS' && (!(last instanceof YAMLMap) || !last.items.some(({ value }) =>
+          value instanceof YAMLMap && value.get('boss') === true && value.get('count') === BigInt(1))))
+        warn('waves', '首领房末波需要 boss: true 且 count: 1');
+    } else if (['FIGHT', 'BOSS', 'ELITE'].includes(type)) warn('type', '战斗房需要 waves 映射');
   }
   return out;
 }

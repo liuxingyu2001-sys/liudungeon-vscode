@@ -436,7 +436,7 @@ async function refreshAllDiagnostics(): Promise<void> {
 async function validate(doc: TextDocument): Promise<void> {
   const filePath = uriToPath(doc.uri);
   const name = baseName(filePath);
-  const inDungeonDir = /\/(dungeons|liudungeon)\//.test(filePath);
+  const inDungeonDir = /[\\/](dungeons|liudungeon|room-library)[\\/]/.test(filePath);
   // 只管插件真的会读的文件名。放宽成"副本目录下所有 yml"会顺手分析 plugin.yml、
   // 之类跟副本无关的文件（工作区同步 plugin.yml 是为了判定主配置，不是为了分析它），
   // 那些文件在这套键名数据里查不到、只会白跑一遍。

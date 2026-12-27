@@ -80,6 +80,8 @@ function looksLikePluginRoot(filePath: string): boolean {
  * 给 {@link import('./index-store').IndexStore} 判定插件根兜底用。
  */
 export const DUNGEON_CONTENT_FILES: readonly string[] = [
+  'rogue.yml',
+  'tower.yml',
   'monsters.yml',
   'zones.yml',
   'stages.yml',

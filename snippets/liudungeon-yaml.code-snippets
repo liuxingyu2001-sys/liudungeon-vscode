@@ -347,6 +347,41 @@
     ],
     "description": "JavaScript 函数库 —— 最小可用模板"
   },
+  "ld-rogueyml": {
+    "prefix": "ld-rogueyml",
+    "body": [
+      "enabled: true",
+      "library: stars",
+      "size: 17",
+      "main_rooms: 6",
+      "branches: 4",
+      "gather_seconds: 3",
+      "natural_drops: false",
+      "endless:",
+      "  enabled: true",
+      "  camp_seconds: 20",
+      "  health_step: 15",
+      "  damage_step: 5",
+      "  scale_cap: 20",
+      "  reward_floors: 1"
+    ],
+    "description": "随机地牢与无限闯关 —— 最小可用模板"
+  },
+  "ld-roomyml": {
+    "prefix": "ld-roomyml",
+    "body": [
+      "type: FIGHT",
+      "weight: 3",
+      "limit: 2",
+      "exits: [N, E, S, W]",
+      "rotations: [0, 90, 180, 270]",
+      "safe: {x: 0, z: 0}",
+      "waves:",
+      "  first:",
+      "    guard: {id: ZOMBIE, count: 1, level: 1, x: -4, z: 1}"
+    ],
+    "description": "随机地牢房间模板 —— 最小可用模板"
+  },
   "ld-pluginconfigyml": {
     "prefix": "ld-pluginconfigyml",
     "body": [

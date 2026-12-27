@@ -1,5 +1,12 @@
 # LiuDungeon 脚本与配置支持（VS Code 扩展）
 
+## 1.3.0 随机地牢与无限闯关
+
+打开 dungeons 下的 rogue.yml 或 room-library 下的 room.yml 可获得键名补全、悬停、房型枚举和配置诊断。用「插入模板」生成示例。脚本在 getVar 的引号内输入 rogue_ 查看层号、原始种子、当前层种子与奖励状态。
+
+无限模式需要带 EndlessMode 的 LiuDungeon 构建。营地中开本队长使用 /ld next 或 /ld cashout。扩展提供静态提示，实际建筑、怪物和种子可行性仍需使用插件检查。
+
+
 给 LiuDungeon 地牢副本插件写配置和脚本时用：**脚本语法补全**、悬停文档、跨文件校验、一键片段。
 
 目标只有一个：写 `scripts.yml` / `monsters.yml` / `functions.js` 时不用再翻文档、不用再靠
@@ -13,7 +20,7 @@
 | --- | --- |
 | **action.* / dungeon.* 补全** | 106 条 `action.*` 签名（含重载与别名）+ 59 个 `dungeon.*` 方法，含签名、参数表、分类、可直接跑的示例。结算用的统计方法（`action.stats()` / `stats_report()` / `stat_value()` / `stat_total()` / `stats_summary()`）与塔防方法（`damage_mobs` / `spend_money` / `next_wave` / `heal_core` 等）也在里面 |
 | **YAML 里嵌的 JS 也能补全** | 脚本字段统一 **`\|-` 块**写法（`complete: \|-` 下面一行一条、行尾分号）；老配置的引号字符串 `- "action.spawn_group('…')"` 列表也照常支持。两种写法里补全、悬停、诊断都生效 |
-| **配置文件键名补全** | 副本目录里 13 个文件（`config.yml` / `monsters.yml` / `stages.yml` / `zones.yml` / `obstacles.yml` / `interacts.yml` / `tasks.yml` / `rewards.yml` / `buffs.yml` / `tower.yml` / `chest_rewards.yml` / `scripts.yml` / `functions.js`）的 261 个键，含中文别名与枚举取值。**外层键写别名也认**：`obstacles:` / `怪物组:` / `zones:` 与 `障碍物:` / `groups:` / `区域:` 等价（按插件源码的别名表归一化）；**外层容器也可以整个不写** —— 区域 / 阶段 / 障碍物 / 交互点 / 任务 / 宝箱 / 增益点 / 塔防直接写在根节点（游戏内编辑器保存出来的就是这种，插件解析器没有容器时会回退到根级；`monsters.yml` 是例外，怪物组必须写在容器里） |
+| **配置文件键名补全** | 副本目录里 15 个文件（`config.yml` / `monsters.yml` / `stages.yml` / `zones.yml` / `obstacles.yml` / `interacts.yml` / `tasks.yml` / `rewards.yml` / `buffs.yml` / `rogue.yml` / `room.yml` / `tower.yml` / `chest_rewards.yml` / `scripts.yml` / `functions.js`）的配置键，含中文别名与枚举取值。**外层键写别名也认**：`obstacles:` / `怪物组:` / `zones:` 与 `障碍物:` / `groups:` / `区域:` 等价（按插件源码的别名表归一化）；**外层容器也可以整个不写** —— 区域 / 阶段 / 障碍物 / 交互点 / 任务 / 宝箱 / 增益点 / 塔防直接写在根节点（游戏内编辑器保存出来的就是这种，插件解析器没有容器时会回退到根级；`monsters.yml` 是例外，怪物组必须写在容器里） |
 | **插件主配置也认** | `plugins/liudungeon/config.yml` 是**另一个同名文件**：讲的是 `debug` / `server-id` / `database` / `backup` / `cross-server` / `statistics` 这些插件级开关（100 个键，含自动备份保留策略）。它与副本目录里的 `config.yml` 键名毫无交集，编辑器按路径与目录内容区分这两份：副本目录必须有内容文件（`monsters.yml` 之类），插件根与源码资源目录则靠 `plugin.yml` 认出来。**跨服段（`cross-server.redis.*` / `start-delay` / 直连地址）、统计段与备份保留段都在里面**，写错键名会直接报出来 | |
 | **位置引用写法** | 悬停 `locationRef` 类参数时会写明三种写法：`区域.点位` / **裸区域名**（取区域中心）/ `x,y,z`。注意"取区域中心"是**范围盒几何中心** —— 用游戏内编辑器建的还会自带一个 `点位.中心`（`zones.yml` 里能直接看到，见插件第十二章 12.5.2），想精确到某一格就写 `区域.中心` |
 | **名字补全（副本里已定义的名字）** | 参数位置直接列出本副本的定义：`action.spawn_group('…')` 给怪物组、`enable_zone` 给区域、`teleport_point` 给点位、`create_obstacle` 给障碍物、`goto_stage` 给阶段、`grant_reward` 给奖励；YAML 里 `区域:` / `触发组:` / `点位:` 这类键（中英文键名都算）同样给名字 |

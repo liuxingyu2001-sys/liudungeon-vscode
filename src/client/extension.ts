@@ -19,7 +19,7 @@ import { buildDts } from './dts';
 let client: LanguageClient | undefined;
 
 /** 只在这些目录下接管 yml（副本配置目录）。 */
-const DUNGEON_GLOB = '**/{dungeons,liudungeon}/**/*.{yml,yaml}';
+const DUNGEON_GLOB = '**/{dungeons,liudungeon,room-library}/**/*.{yml,yaml}';
 
 /**
  * 工作区里需要同步给语言服务的文件（与插件读取的文件名一致）。
@@ -31,8 +31,8 @@ const DUNGEON_GLOB = '**/{dungeons,liudungeon}/**/*.{yml,yaml}';
  * （副本目录里不可能有 plugin.yml）。少了它，打开插件仓库时主配置会拿到副本的键名表。
  */
 const FILE_GLOB =
-  '**/{dungeons,liudungeon}/{**/config.yml,**/monsters.yml,**/scripts.yml,**/rewards.yml,**/zones.yml,**/obstacles.yml,**/interacts.yml,**/tasks.yml,**/stages.yml,**/chest_rewards.yml,**/gui.yml,**/plugin.yml,**/functions.js}';
-const FALLBACK_GLOB = '**/{config,monsters,scripts,rewards,zones,interacts,tasks,stages}.yml';
+  '**/{dungeons,liudungeon,room-library}/{**/config.yml,**/rogue.yml,**/room.yml,**/tower.yml,**/monsters.yml,**/scripts.yml,**/rewards.yml,**/zones.yml,**/obstacles.yml,**/interacts.yml,**/tasks.yml,**/stages.yml,**/chest_rewards.yml,**/gui.yml,**/plugin.yml,**/functions.js}';
+const FALLBACK_GLOB = '**/{config,rogue,room,tower,monsters,scripts,rewards,zones,interacts,tasks,stages}.yml';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('LiuDungeon');
@@ -68,7 +68,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ],
     outputChannel: output,
     synchronize: {
-      fileEvents: vscode.workspace.createFileSystemWatcher('**/{dungeons,liudungeon}/**/*.{yml,yaml,js}'),
+      fileEvents: vscode.workspace.createFileSystemWatcher('**/{dungeons,liudungeon,room-library}/**/*.{yml,yaml,js}'),
     },
   };
 
@@ -87,7 +87,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // ---- 3. 文件变化 ----
   const watcher = vscode.workspace.createFileSystemWatcher(
-    '**/{dungeons,liudungeon}/**/*.{yml,yaml,js}',
+    '**/{dungeons,liudungeon,room-library}/**/*.{yml,yaml,js}',
   );
   const onChange = async (uri: vscode.Uri) => {
     if (!client) return;
@@ -136,6 +136,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const pick = await vscode.window.showQuickPick(
         [
           { label: '脚本开发指南（action.* / dungeon.* 全量）', file: '07-脚本开发指南.md' },
+          { label: '随机地牢与无限闯关', file: '06-配置文件详解/13-随机地牢.md' },
           { label: '配置文件详解（各 yml 键名）', file: '06-配置文件详解.md' },
           { label: '指令手册', file: '04-指令手册.md' },
           { label: '排错与常见问题', file: '10-排错与常见问题.md' },
@@ -173,6 +174,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       const pick = await vscode.window.showQuickPick(
         [
+          { label: 'rogue.yml：随机地牢与无限闯关', body: "enabled: true\nlibrary: stars\nsize: 17\nmain_rooms: 6\nbranches: 4\ngather_seconds: 3\nnatural_drops: false\nendless:\n  enabled: true\n  camp_seconds: 20\n  health_step: 15\n  damage_step: 5\n  scale_cap: 20\n  reward_floors: 1\n" },
+          { label: 'room.yml：随机地牢房间模板', body: "type: FIGHT\nweight: 3\nlimit: 2\nexits: [N, E, S, W]\nrotations: [0, 90, 180, 270]\nsafe: {x: 0, z: 0}\nwaves:\n  first:\n    guard: {id: ZOMBIE, count: 1, level: 1, x: -4, z: 1}\n" },
           { label: 'scripts.yml：开场 + 通关结算', body: SNIPPET_SCRIPTS },
           { label: 'monsters.yml：两波（小怪 → Boss）', body: SNIPPET_MONSTERS },
           { label: 'functions.js：库函数骨架', body: SNIPPET_FUNCTIONS },

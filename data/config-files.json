@@ -2712,6 +2712,59 @@
             "波次结束脚本"
           ],
           "required": false
+        },
+        {
+          "path": "move.path_mode",
+          "key": "path_mode",
+          "type": "文本",
+          "doc": "路径模式",
+          "required": false,
+          "values": [
+            "navigate",
+            "interpolate"
+          ]
+        },
+        {
+          "path": "move.lookahead",
+          "key": "lookahead",
+          "type": "数字",
+          "doc": "前看距离",
+          "required": false
+        },
+        {
+          "path": "move.arrive_radius",
+          "key": "arrive_radius",
+          "type": "数字",
+          "doc": "抵达半径",
+          "required": false
+        },
+        {
+          "path": "move.repath_ticks",
+          "key": "repath_ticks",
+          "type": "数字",
+          "doc": "重新寻路间隔 tick",
+          "required": false
+        },
+        {
+          "path": "move.stuck_ticks",
+          "key": "stuck_ticks",
+          "type": "数字",
+          "doc": "卡住回退 tick",
+          "required": false
+        },
+        {
+          "path": "move.can_open_doors",
+          "key": "can_open_doors",
+          "type": "布尔",
+          "doc": "可开门",
+          "required": false
+        },
+        {
+          "path": "move.can_pass_doors",
+          "key": "can_pass_doors",
+          "type": "布尔",
+          "doc": "可穿门",
+          "required": false
         }
       ]
     },
@@ -2943,6 +2996,271 @@
       "containerAliases": {},
       "example": "// 副本目录下的每个 .js 都会被读入，本副本所有脚本都能直接按名字调用这里的函数\n// 函数名/变量名用中文完全可以；但「条件:」里会先做中文关键词替换，\n// 名字里不要出现 是/否/击杀数/存活怪物/剩余怪物/在线人数/运行时间/并且/或者（见 7.6.3）\n// 内置对象：action / dungeon / player / trigger（后两个只在有触发者的钩子里存在）\n// 内置函数：getVar(名字)（不存在时返回 0）/ setVar(名字, 值) / log(内容) / parseTime('3秒') / playerName()\n\n// 例 1：封装一句提示，别处直接写  喊话('第一波来了')\nfunction 喊话(内容) {\n    action.message('@all', '&e' + 内容);\n}\n\n// 例 2：用中文变量记进度，并在函数里调用另一个函数\nfunction 记进度(说明) {\n    var 当前进度 = getVar('进度') + 1;      // 第一次调用返回 0 → 1\n    setVar('进度', 当前进度);\n    喊话('进度 ' + 当前进度 + '：' + 说明);\n}\n\n// 例 3：读副本状态再决定说什么\nfunction 报还剩几只(怪物组) {\n    var 剩余 = dungeon.getAliveMonsterCount(怪物组);\n    if (剩余 > 0) {\n        喊话('「' + 怪物组 + '」还剩 ' + 剩余 + ' 只');\n    } else {\n        喊话('「' + 怪物组 + '」已经清空');\n    }\n}\n\n// 例 4：只发给触发者本人（没有触发者时会跳过）\nfunction 私聊(内容) {\n    if (typeof player === 'undefined' || player === null) {\n        log('私聊()：这次调用没有触发者，内容未发出 —— ' + 内容);\n        return;\n    }\n    action.message('@trigger', '&a' + 内容);\n}\n",
       "nodes": []
+    },
+    {
+      "file": "rogue.yml",
+      "title": "随机地牢与无限闯关",
+      "summary": "随机地牢与无限闯关 · LiuDungeon 2.0.0，需支持对应功能的构建",
+      "containerAliases": {},
+      "example": "enabled: true\nlibrary: stars\nsize: 17\nmain_rooms: 6\nbranches: 4\ngather_seconds: 3\nnatural_drops: false\nendless:\n  enabled: true\n  camp_seconds: 20\n  health_step: 15\n  damage_step: 5\n  scale_cap: 20\n  reward_floors: 1\n",
+      "nodes": [
+        {
+          "path": "enabled",
+          "key": "enabled",
+          "type": "布尔",
+          "doc": "启用随机地牢，要求空白 voidgen，不与固定组、阶段、塔防或蓝图混用",
+          "required": false,
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "path": "library",
+          "key": "library",
+          "type": "文本",
+          "doc": "room-library 下的独立房间库目录名",
+          "required": false
+        },
+        {
+          "path": "size",
+          "key": "size",
+          "type": "整数",
+          "doc": "奇数边长 11～31，与 structure.schem 一致",
+          "required": false
+        },
+        {
+          "path": "main_rooms",
+          "key": "main_rooms",
+          "type": "整数",
+          "doc": "含出生和首领的主路房间数 3～16",
+          "required": false
+        },
+        {
+          "path": "branches",
+          "key": "branches",
+          "type": "整数",
+          "doc": "支路间数，合计最多 16 间，且不超过中间房间数两倍",
+          "required": false
+        },
+        {
+          "path": "seed",
+          "key": "seed",
+          "type": "整数",
+          "doc": "有符号长整数，固定首层和后续种子序列，省略时逐局随机",
+          "required": false
+        },
+        {
+          "path": "gather_seconds",
+          "key": "gather_seconds",
+          "type": "整数",
+          "doc": "队伍集合等待 0～15 秒，默认 3",
+          "required": false
+        },
+        {
+          "path": "natural_drops",
+          "key": "natural_drops",
+          "type": "布尔",
+          "doc": "允许原版掉落与经验，默认 false。无限模式建议关闭",
+          "required": false,
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "path": "endless",
+          "key": "endless",
+          "type": "配置段",
+          "doc": "无限闯关，省略保持单层",
+          "required": false
+        },
+        {
+          "path": "endless.enabled",
+          "key": "enabled",
+          "type": "布尔",
+          "doc": "启用无限闯关，击败首领后队长 /ld next 续层或 /ld cashout 结算",
+          "required": false,
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "path": "endless.camp_seconds",
+          "key": "camp_seconds",
+          "type": "整数",
+          "doc": "首领通关后等待 5～120 秒，默认 20，到期自动继续",
+          "required": false
+        },
+        {
+          "path": "endless.health_step",
+          "key": "health_step",
+          "type": "整数",
+          "doc": "每层额外增加基础生命百分比 0～100，默认 15，线性累加",
+          "required": false
+        },
+        {
+          "path": "endless.damage_step",
+          "key": "damage_step",
+          "type": "整数",
+          "doc": "每层额外增加基础近战攻击百分比 0～100，默认 5，不改技能固定伤害",
+          "required": false
+        },
+        {
+          "path": "endless.scale_cap",
+          "key": "scale_cap",
+          "type": "整数",
+          "doc": "难度达到上限的层号 1～100，默认 20，仍可继续挑战",
+          "required": false
+        },
+        {
+          "path": "endless.reward_floors",
+          "key": "reward_floors",
+          "type": "整数",
+          "doc": "前多少层发放房间奖励，0～100，默认 1，0 禁发。独立脚本与怪物掉落另控",
+          "required": false
+        }
+      ]
+    },
+    {
+      "file": "room.yml",
+      "title": "随机地牢房间模板",
+      "summary": "随机地牢房间模板 · LiuDungeon 2.0.0，需支持对应功能的构建",
+      "containerAliases": {},
+      "example": "type: FIGHT\nweight: 3\nlimit: 2\nexits: [N, E, S, W]\nrotations: [0, 90, 180, 270]\nsafe: {x: 0, z: 0}\nwaves:\n  first:\n    guard: {id: ZOMBIE, count: 1, level: 1, x: -4, z: 1}\n",
+      "nodes": [
+        {
+          "path": "type",
+          "key": "type",
+          "type": "文本",
+          "doc": "START 出生、FIGHT 战斗、ELITE 精英、CACHE 支路宝库、BOSS 首领",
+          "required": false,
+          "values": [
+            "START",
+            "FIGHT",
+            "ELITE",
+            "CACHE",
+            "BOSS"
+          ]
+        },
+        {
+          "path": "weight",
+          "key": "weight",
+          "type": "整数",
+          "doc": "候选抽取权重 1～10000",
+          "required": false
+        },
+        {
+          "path": "limit",
+          "key": "limit",
+          "type": "整数",
+          "doc": "单层使用上限 1～16",
+          "required": false
+        },
+        {
+          "path": "exits",
+          "key": "exits",
+          "type": "列表",
+          "doc": "方向列表 N、E、S、W，外墙正中留 3×3 门",
+          "required": false
+        },
+        {
+          "path": "rotations",
+          "key": "rotations",
+          "type": "列表",
+          "doc": "允许的顺时针角度列表，取 0、90、180、270",
+          "required": false
+        },
+        {
+          "path": "safe",
+          "key": "safe",
+          "type": "配置段",
+          "doc": "相对房间中心的安全点，出生房必须为 0,0",
+          "required": false
+        },
+        {
+          "path": "safe.x",
+          "key": "x",
+          "type": "整数",
+          "doc": "向东为正，须在墙内",
+          "required": false
+        },
+        {
+          "path": "safe.z",
+          "key": "z",
+          "type": "整数",
+          "doc": "向南为正，须在墙内",
+          "required": false
+        },
+        {
+          "path": "reward",
+          "key": "reward",
+          "type": "文本",
+          "doc": "rewards.yml 中的奖励名，宝库必填，出生房禁止",
+          "required": false
+        },
+        {
+          "path": "waves",
+          "key": "waves",
+          "type": "配置段",
+          "doc": "战斗房按声明顺序执行 1～8 波，每波最多 64 只",
+          "required": false
+        },
+        {
+          "path": "waves.<波次>.<怪物>.id",
+          "key": "id",
+          "type": "文本",
+          "doc": "原版实体类型或 MythicMobs 注册 ID",
+          "required": false
+        },
+        {
+          "path": "waves.<波次>.<怪物>.x",
+          "key": "x",
+          "type": "整数",
+          "doc": "怪物相对 X",
+          "required": false
+        },
+        {
+          "path": "waves.<波次>.<怪物>.z",
+          "key": "z",
+          "type": "整数",
+          "doc": "怪物相对 Z",
+          "required": false
+        },
+        {
+          "path": "waves.<波次>.<怪物>.count",
+          "key": "count",
+          "type": "整数",
+          "doc": "数量 1～32，首领为 1",
+          "required": false
+        },
+        {
+          "path": "waves.<波次>.<怪物>.level",
+          "key": "level",
+          "type": "整数",
+          "doc": "等级 1～1000",
+          "required": false
+        },
+        {
+          "path": "waves.<波次>.<怪物>.delay_ticks",
+          "key": "delay_ticks",
+          "type": "整数",
+          "doc": "延时刷怪 0～600 tick",
+          "required": false
+        },
+        {
+          "path": "waves.<波次>.<怪物>.boss",
+          "key": "boss",
+          "type": "布尔",
+          "doc": "BOSS 房末波至少一只标记为 true，数量为 1",
+          "required": false,
+          "values": [
+            "true",
+            "false"
+          ]
+        }
+      ]
     }
   ],
   "scriptHooks": [

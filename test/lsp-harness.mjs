@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { URI } from 'vscode-uri';
 import { pathToFileURL } from 'node:url';
 
 const VERBOSE = process.argv.includes('-v');
@@ -275,23 +276,23 @@ function buildWorkspace() {
   for (const n of names) {
     if (!/\.(ya?ml|js|md)$/.test(n)) continue;
     const text = readFileSync(join(DUNGEON_ROOT, n), 'utf8');
-    files.push({ uri: `file://${DUNGEON_ROOT}/${n}`, text });
+    files.push({ uri: URI.file(join(DUNGEON_ROOT, n)).toString(), text });
   }
   writeRefFixture();
   for (const [name, text] of Object.entries(REF_FILES)) {
-    files.push({ uri: `file://${REF_DIR}/${name}`, text });
+    files.push({ uri: URI.file(join(REF_DIR, name)).toString(), text });
   }
   for (const [name, text] of Object.entries(REF_FLAT_FILES)) {
-    files.push({ uri: `file://${REF_FLAT_DIR}/${name}`, text });
+    files.push({ uri: URI.file(join(REF_FLAT_DIR, name)).toString(), text });
   }
   for (const [name, text] of Object.entries(REF_ALIAS_FILES)) {
-    files.push({ uri: `file://${REF_ALIAS_DIR}/${name}`, text });
+    files.push({ uri: URI.file(join(REF_ALIAS_DIR, name)).toString(), text });
   }
   for (const [name, text] of Object.entries(MAIN_CFG_FILES)) {
-    files.push({ uri: `file://${MAIN_CFG_DIR}/${name}`, text });
+    files.push({ uri: URI.file(join(MAIN_CFG_DIR, name)).toString(), text });
   }
   for (const [name, text] of Object.entries(MAIN_SRC_FILES)) {
-    files.push({ uri: `file://${MAIN_SRC_DIR}/${name}`, text });
+    files.push({ uri: URI.file(join(MAIN_SRC_DIR, name)).toString(), text });
   }
   return files;
 }
@@ -305,7 +306,7 @@ const client = new LspClient(child);
 
 await client.request('initialize', {
   processId: process.pid,
-  rootUri: `file://${DUNGEON_ROOT}`,
+  rootUri: URI.file(DUNGEON_ROOT).toString(),
   capabilities: {
     textDocument: {
       completion: { completionItem: { snippetSupport: true } },
@@ -316,7 +317,7 @@ await client.request('initialize', {
     },
     workspace: { configuration: true, workspaceFolders: true },
   },
-  workspaceFolders: [{ uri: `file://${DUNGEON_ROOT}`, name: 'example' }],
+  workspaceFolders: [{ uri: URI.file(DUNGEON_ROOT).toString(), name: 'example' }],
 });
 client.notify('initialized', {});
 
@@ -333,7 +334,7 @@ const openUris = [];
  * 与引用校验（见 REF_FILES 的说明）。
  */
 function openDoc(name, text, dir = DUNGEON_ROOT) {
-  const uri = `file://${dir}/${name}`;
+  const uri = URI.file(join(dir, name)).toString();
   if (!openUris.includes(uri)) openUris.push(uri);
   client.notify('textDocument/didOpen', {
     textDocument: { uri, languageId: name.endsWith('.js') ? 'javascript' : 'yaml', version: 1, text },
@@ -909,6 +910,36 @@ function labelDump(items) {
   closeDoc(manualUri);
 }
 
+{
+  const u = openDoc('rogue.yml', 'enabled: true\nendless:\n  enabled: true\n  \n');
+  const keys = labels(await completions(u, 3, 2));
+  check('无限段键补全', ['camp_seconds','reward_floors','health_step','scale_cap','damage_step'].every(k => keys.includes(k)), keys.join(','));
+  closeDoc(u);
+  const room = openDoc('room.yml', 'type: BOSS\nwaves:\n  last:\n    captain:\n      \n');
+  const mobs = labels(await completions(room, 4, 6));
+  check('房间动态波次补全', mobs.includes('boss') && mobs.includes('delay_ticks'), mobs.join(','));
+  closeDoc(room);
+  const script = openDoc('scripts.yml', "start: |-\n  getVar('rogue_\n");
+  const vars = labels(await completions(script, 1, 16));
+  check('无限脚本变量补全', vars.includes('rogue_floor') && vars.includes('rogue_rewards'), vars.join(','));
+  closeDoc(script);
+  const bad = openDoc('rogue.yml', 'enabled: true\nsize: 16\nmain_rooms: 14\nbranches: 4\nendless:\n  enabled: true\n  camp_seconds: 1\n  scale_cap: 0\n');
+  const errors = await client.waitFor(() => client.diagnosticsFor(bad).filter(d => d.code === 'rogue-config').length >= 4);
+  check('无限配置边界校验', Boolean(errors), JSON.stringify(client.diagnosticsFor(bad)));
+  closeDoc(bad);
+  const roomBad = openDoc('room.yml', 'type: BOSS\nwaves:\n  final:\n    guard: {id: HUSK, count: 2}\n', join(tmpdir(), 'room-library', 'stars', 'bad'));
+  check('独立房间库末波诊断', Boolean(await client.waitFor(() =>
+    client.diagnosticsFor(roomBad).some(d => d.code === 'rogue-config' && d.message.includes('boss: true')))), '');
+  closeDoc(roomBad);
+  for (const cfg of JSON.parse(readFileSync(new URL("../data/config-files.json", import.meta.url),"utf8")).files.filter(f => ['rogue.yml','room.yml'].includes(f.file))) {
+    const uri = openDoc(cfg.file, cfg.example);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const diags = client.diagnosticsFor(uri).filter(d => ['unknown-key','rogue-config'].includes(d.code));
+    check(cfg.file + ' 示例合法', diags.length === 0, JSON.stringify(diags));
+    closeDoc(uri);
+  }
+}
+
 // ---------- 用例 16g：tower.yml 塔防模式 ----------
 {
   const valid = 'core:\n  point: \'中央.核心\'\n  hp: 3000\n  damage_per_mob: 20\npath:\n  - \'入口A.出怪点\'\n  - \'中央.核心\'\nmove:\n  speed: 4.0\n  attack_players: when_near\n  attack_range: 6.0\n  fight_seconds: 6\nwaves:\n  - group: wave_1\n    delay: 10s\n    reward: 50\n    announce: \'&c{wave} 来袭！\'\n    end_script:\n      - "action.title(\'@all\', \'波次清空\')"\nfirst_delay: 10s\nwave_gap: 5s\nendless: false\nendless_scale: 1.25\non_win:\n  - "action.complete_dungeon()"\nwave_start:\n  - "action.actionbar(\'@all\', \'&e波次开始\')"\n';
@@ -1121,7 +1152,7 @@ function labelDump(items) {
 
   closeDoc(mUri);
   closeDoc(sUri);
-  closeDoc('file://' + DUNGEON_ROOT + '/config.yml');
+  closeDoc(URI.file(join(DUNGEON_ROOT, 'config.yml')).toString());
 }
 
 // ---------- 用例 17d：快速修复（code action） ----------
@@ -1423,7 +1454,7 @@ function labelDump(items) {
   const config = JSON.parse(readFileSync('data/config-files.json', 'utf8'));
   check('action API 方法数 >= 60', action.methods.length >= 60, `实际 ${action.methods.length}`);
   check('dungeon API 方法数 >= 45', dungeon.methods.length >= 45, `实际 ${dungeon.methods.length}`);
-  check('配置文件覆盖 13 个文件', config.files.length === 13, `实际 ${config.files.length}`);
+  check('配置文件覆盖 15 个文件', config.files.length === 15, `实际 ${config.files.length}`);
   check('配置节点数 >= 200', config.files.reduce((n, f) => n + f.nodes.length, 0) >= 200, '');
   check('生命周期钩子 7 个', config.scriptHooks.length === 7, `实际 ${config.scriptHooks.length}`);
   check('中文条件关键词 >= 30', config.conditions.keywords.length >= 30, `实际 ${config.conditions.keywords.length}`);
@@ -2228,7 +2259,7 @@ function labelDump(items) {
   closeDoc(hov);
 
   // 6) 内置示例配置与真实副本配置不许被误报（真配置里 100 个波次全写这一条）
-  const exampleUri = `file://${DUNGEON_ROOT}/monsters.yml`;
+  const exampleUri = URI.file(join(DUNGEON_ROOT, 'monsters.yml')).toString();
   client.notify('textDocument/didOpen', {
     textDocument: { uri: exampleUri, languageId: 'yaml', version: 1, text: readFileSync(join(DUNGEON_ROOT, 'monsters.yml'), 'utf8') },
   });
@@ -2245,7 +2276,7 @@ function labelDump(items) {
 // requirements。编辑器按 basename 认文件，所以这里必须靠**路径与目录内容**区分，
 // 判错的代价前面写过：主配置会被套上副本的键名表，并报出 22 条「插件不读的键」假警告。
 {
-  const mainUri = `file://${MAIN_CFG_DIR}/config.yml`;
+  const mainUri = URI.file(join(MAIN_CFG_DIR, 'config.yml')).toString();
 
   // 1) 真文件一条诊断都不许有（这一条就是当初那 22 条假警告的反向断言）
   client.notify('textDocument/didOpen', {
@@ -2336,7 +2367,7 @@ function labelDump(items) {
   await new Promise((r) => setTimeout(r, 80));
 
   // 8) 源码资源目录那份（目录名叫 resources，只有 plugin.yml 能说明它不是副本目录）
-  const srcUri = `file://${MAIN_SRC_DIR}/config.yml`;
+  const srcUri = URI.file(join(MAIN_SRC_DIR, 'config.yml')).toString();
   client.notify('textDocument/didOpen', {
     textDocument: { uri: srcUri, languageId: 'yaml', version: 1, text: MAIN_CFG_FILES['config.yml'] },
   });

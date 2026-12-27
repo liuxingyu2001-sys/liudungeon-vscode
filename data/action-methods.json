@@ -2017,6 +2017,177 @@
       "category": "塔防",
       "aliases": [],
       "example": "action.damage_core(500)"
+    },
+    {
+      "name": "choice_gui",
+      "signature": "choice_gui(selector, title, seconds, mode, timeout, options, variable, callback)",
+      "params": [
+        {
+          "name": "selector",
+          "type": "选择器",
+          "doc": "@all 或 @trigger"
+        },
+        {
+          "name": "title",
+          "type": "文本",
+          "doc": "界面标题"
+        },
+        {
+          "name": "seconds",
+          "type": "整数",
+          "doc": "倒计时秒数"
+        },
+        {
+          "name": "mode",
+          "type": "文本",
+          "doc": "team 全队 / personal 个人"
+        },
+        {
+          "name": "timeout",
+          "type": "文本",
+          "doc": "random"
+        },
+        {
+          "name": "options",
+          "type": "数组",
+          "doc": "三个选项，含 icon、name、value，可加 lore"
+        },
+        {
+          "name": "variable",
+          "type": "文本",
+          "doc": "结果变量名前缀"
+        },
+        {
+          "name": "callback",
+          "type": "脚本",
+          "doc": "可读 choiceKey、choiceValue"
+        }
+      ],
+      "returns": "void",
+      "doc": "原生三选一，异步选择完成后写入结果，可在回调中处理。",
+      "category": "消息",
+      "aliases": [],
+      "example": "action.choice_gui('@all','营地祝福',10,'team','random',[{icon:'IRON_SWORD',name:'剑',value:'sword'},{icon:'SHIELD',name:'盾',value:'guard'},{icon:'BOW',name:'弓',value:'bow'}],'blessing')"
+    },
+    {
+      "name": "choice_gui",
+      "signature": "choice_gui(selector, title, seconds, mode, timeout, options, variable)",
+      "params": [
+        {
+          "name": "selector",
+          "type": "选择器",
+          "doc": "@all 或 @trigger"
+        },
+        {
+          "name": "title",
+          "type": "文本",
+          "doc": "界面标题"
+        },
+        {
+          "name": "seconds",
+          "type": "整数",
+          "doc": "倒计时秒数"
+        },
+        {
+          "name": "mode",
+          "type": "文本",
+          "doc": "team 全队 / personal 个人"
+        },
+        {
+          "name": "timeout",
+          "type": "文本",
+          "doc": "random"
+        },
+        {
+          "name": "options",
+          "type": "数组",
+          "doc": "三个选项，含 icon、name、value，可加 lore"
+        },
+        {
+          "name": "variable",
+          "type": "文本",
+          "doc": "结果变量名前缀"
+        }
+      ],
+      "returns": "void",
+      "doc": "原生三选一，异步选择完成后写入结果，可在回调中处理。",
+      "category": "消息",
+      "aliases": [],
+      "example": "action.choice_gui('@all','营地祝福',10,'team','random',[{icon:'IRON_SWORD',name:'剑',value:'sword'},{icon:'SHIELD',name:'盾',value:'guard'},{icon:'BOW',name:'弓',value:'bow'}],'blessing')"
+    },
+    {
+      "name": "build_tower",
+      "signature": "build_tower(point, type)",
+      "params": [
+        {
+          "name": "point",
+          "type": "文本",
+          "doc": "炮位名"
+        },
+        {
+          "name": "type",
+          "type": "文本",
+          "doc": "炮塔类型"
+        }
+      ],
+      "returns": "boolean",
+      "doc": "在炮位建造指定类型炮塔，返回是否成功",
+      "category": "副本",
+      "aliases": [],
+      "example": "action.build_tower(point, type)"
+    },
+    {
+      "name": "sell_tower",
+      "signature": "sell_tower(point)",
+      "params": [
+        {
+          "name": "point",
+          "type": "文本",
+          "doc": "炮位名"
+        }
+      ],
+      "returns": "double",
+      "doc": "拆除炮塔并返回返还金额",
+      "category": "副本",
+      "aliases": [],
+      "example": "action.sell_tower(point)"
+    },
+    {
+      "name": "give_money",
+      "signature": "give_money(selector, amount)",
+      "params": [
+        {
+          "name": "selector",
+          "type": "选择器",
+          "doc": "目标玩家"
+        },
+        {
+          "name": "amount",
+          "type": "数字",
+          "doc": "金额"
+        }
+      ],
+      "returns": "void",
+      "doc": "通过 Vault 发放正数金额",
+      "category": "副本",
+      "aliases": [],
+      "example": "action.give_money(selector, amount)"
+    },
+    {
+      "name": "clear_buff",
+      "signature": "clear_buff(buffId)",
+      "params": [
+        {
+          "name": "buffId",
+          "type": "文本",
+          "doc": "增益点 ID"
+        }
+      ],
+      "returns": "int",
+      "doc": "移除指定增益点并返回清除数",
+      "category": "副本",
+      "aliases": [],
+      "example": "action.clear_buff(buffId)"
     }
   ],
   "selectors": [

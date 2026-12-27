@@ -170,6 +170,14 @@
       "required": false
     },
     {
+      "path": "world.external-concurrent-limit",
+      "key": "external-concurrent-limit",
+      "type": "数字",
+      "doc": "外部世界（决斗等外部插件开的临时世界）同时最多准备几个，0 = 不限\n超出的进入排队等槽位，不再直接失败；已 READY 的世界不占这个槽位",
+      "aliases": [],
+      "required": false
+    },
+    {
       "path": "world.load-interval-ticks",
       "key": "load-interval-ticks",
       "type": "数字",
@@ -206,6 +214,22 @@
       "key": "cleanup-orphans-on-start",
       "type": "布尔",
       "doc": "服务器重启 / 异常退出后，启动时自动清理残留的实例世界目录。",
+      "aliases": [],
+      "required": false
+    },
+    {
+      "path": "protect",
+      "key": "protect",
+      "type": "映射",
+      "doc": "方块交互保护（全服生效，不分副本内外）",
+      "aliases": [],
+      "required": false
+    },
+    {
+      "path": "protect.no-decorated-pot-insert",
+      "key": "no-decorated-pot-insert",
+      "type": "布尔",
+      "doc": "true  = 拿着物品右键陶罐直接取消（空手右键、创造模式不受影响）\nfalse = 保持原版行为",
       "aliases": [],
       "required": false
     },
@@ -776,6 +800,22 @@
       "key": "prefix",
       "type": "文本",
       "doc": "插件消息前缀（支持 & 颜色代码），用在 broadcast 与各类提示前。",
+      "aliases": [],
+      "required": false
+    },
+    {
+      "path": "messages.reward-gain-enabled",
+      "key": "reward-gain-enabled",
+      "type": "布尔",
+      "doc": "---- 发奖励时的玩家反馈 ----\n原来发奖励只往背包塞东西 / 静默入账 —— 金币和经验玩家根本看不出来。\n这里把本次产出回显给玩家；整条关掉就 reward-gain-enabled: false。",
+      "aliases": [],
+      "required": false
+    },
+    {
+      "path": "messages.reward-gain",
+      "key": "reward-gain",
+      "type": "文本",
+      "doc": "{rewards} = 自动拼好的内容，如「金币 +800 · 经验 +500 · 物品 ×5」",
       "aliases": [],
       "required": false
     },
