@@ -79,21 +79,7 @@ function looksLikePluginRoot(filePath: string): boolean {
  * 插件根下只有 config.yml / gui.yml / data.db 与 dungeons、maps 两个子目录。
  * 给 {@link import('./index-store').IndexStore} 判定插件根兜底用。
  */
-export const DUNGEON_CONTENT_FILES: readonly string[] = [
-  'rogue.yml',
-  'tower.yml',
-  'monsters.yml',
-  'zones.yml',
-  'stages.yml',
-  'interacts.yml',
-  'obstacles.yml',
-  'tasks.yml',
-  'rewards.yml',
-  'buffs.yml',
-  'chest_rewards.yml',
-  'scripts.yml',
-  'functions.js',
-];
+export { DUNGEON_CONTENT_FILES } from '../shared/workspace-files';
 
 /**
  * 每个文件里「一种写法 → 数据里的规范写法」。

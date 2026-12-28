@@ -14,25 +14,13 @@ import {
   ServerOptions,
   TransportKind,
 } from 'vscode-languageclient/node';
+import { findWorkspaceFiles, isWorkspaceFile, WATCH_GLOB } from '../shared/workspace-files';
 import { buildDts } from './dts';
 
 let client: LanguageClient | undefined;
 
 /** 只在这些目录下接管 yml（副本配置目录）。 */
 const DUNGEON_GLOB = '**/{dungeons,liudungeon,room-library}/**/*.{yml,yaml}';
-
-/**
- * 工作区里需要同步给语言服务的文件（与插件读取的文件名一致）。
- *
- * <p>`plugin.yml` 也是要的：它不是给用户配的，而是**判定的关键** ——
- * 插件源码里的 `src/main/resources/` 同时含有 config.yml 与 plugin.yml，
- * 那份 config.yml 是插件**主配置**（database / cross-server / statistics），
- * 不是副本配置。语言服务靠"同目录有 plugin.yml"把这两种同名文件区分开
- * （副本目录里不可能有 plugin.yml）。少了它，打开插件仓库时主配置会拿到副本的键名表。
- */
-const FILE_GLOB =
-  '**/{dungeons,liudungeon,room-library}/{**/config.yml,**/rogue.yml,**/room.yml,**/tower.yml,**/monsters.yml,**/scripts.yml,**/rewards.yml,**/zones.yml,**/obstacles.yml,**/interacts.yml,**/tasks.yml,**/stages.yml,**/chest_rewards.yml,**/gui.yml,**/plugin.yml,**/functions.js}';
-const FALLBACK_GLOB = '**/{config,rogue,room,tower,monsters,scripts,rewards,zones,interacts,tasks,stages}.yml';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('LiuDungeon');
@@ -67,54 +55,114 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       { scheme: 'vscode-remote', language: 'javascript', pattern: '**/functions.js' },
     ],
     outputChannel: output,
-    synchronize: {
-      fileEvents: vscode.workspace.createFileSystemWatcher('**/{dungeons,liudungeon,room-library}/**/*.{yml,yaml,js}'),
-    },
   };
 
   client = new LanguageClient('liudungeon', 'LiuDungeon 脚本支持', serverOptions, clientOptions);
-  await client.start();
+  const current = client;
+  await current.start();
+  if (client !== current) return;
   output.appendLine('LiuDungeon 语言服务已启动。');
 
   // ---- 2. 推送工作区文件 ----
-  const push = async () => {
-    if (!client) return;
-    const files = await collectWorkspaceFiles();
-    output.appendLine(`已同步 ${files.length} 个副本配置文件给语言服务。`);
-    await client.sendNotification('liudungeon/loadWorkspace', { files });
+  // 初次扫描与手动重扫时暂存变更，避免扫描快照覆盖刚保存或删除的文件。
+  type FileUpdate = { uri: string; text?: string };
+  let changes: Map<string, FileUpdate> | undefined;
+  const reads = new Map<string, symbol>();
+  const publish = async (update: FileUpdate) => {
+    if (client !== current) return;
+    if (changes) {
+      changes.set(update.uri, update);
+      return;
+    }
+    const method = update.text === undefined ? 'liudungeon/fileDeleted' : 'liudungeon/fileChanged';
+    await current.sendNotification(method, update);
   };
-  await push();
+  let scanning: Promise<void> | undefined;
+  let rescan = false;
+  const runScans = async () => {
+    do {
+      rescan = false;
+      // 新快照优先于重扫开始前发出的旧读取。
+      reads.clear();
+      const updates = new Map<string, FileUpdate>();
+      changes = updates;
+      try {
+        const files = await collectWorkspaceFiles(output, () => rescan || client !== current);
+        if (client !== current) return;
+        if (!rescan) {
+          // 扫描期间的保存和删除直接并入快照，不对每个变化都重建整个索引。
+          const snapshot = new Map(files.map(file => [file.uri, file]));
+          for (const update of updates.values()) {
+            if (update.text === undefined) snapshot.delete(update.uri);
+            else snapshot.set(update.uri, { uri: update.uri, text: update.text });
+          }
+          updates.clear();
+          await current.sendNotification('liudungeon/loadWorkspace', { files: [...snapshot.values()] });
+          output.appendLine(`已同步 ${snapshot.size} 个副本配置文件给语言服务。`);
+        }
+      } catch (error) {
+        if (!rescan) throw error;
+      } finally {
+        changes = undefined;
+        if (!rescan) await Promise.all([...updates.values()].map(publish));
+      }
+    } while (rescan && client === current);
+  };
+  const push = () => {
+    if (client !== current) return Promise.resolve();
+    if (scanning) {
+      rescan = true;
+      return scanning;
+    }
+    scanning = runScans().finally(() => { scanning = undefined; });
+    return scanning;
+  };
 
   // ---- 3. 文件变化 ----
-  const watcher = vscode.workspace.createFileSystemWatcher(
-    '**/{dungeons,liudungeon,room-library}/**/*.{yml,yaml,js}',
-  );
+  const watcher = vscode.workspace.createFileSystemWatcher(WATCH_GLOB);
   const onChange = async (uri: vscode.Uri) => {
-    if (!client) return;
+    if (client !== current || !vscode.workspace.getWorkspaceFolder(uri) || !isWorkspaceFile(uri.path)) return;
+    const key = uri.toString();
+    const token = Symbol();
+    reads.set(key, token);
     try {
       const bytes = await vscode.workspace.fs.readFile(uri);
-      const text = new TextDecoder('utf-8').decode(bytes);
-      await client.sendNotification('liudungeon/fileChanged', { uri: uri.toString(), text });
-    } catch {
-      await client.sendNotification('liudungeon/fileDeleted', { uri: uri.toString() });
+      if (reads.get(key) === token) {
+        await publish({ uri: key, text: new TextDecoder('utf-8').decode(bytes) });
+      }
+    } catch (error) {
+      if (reads.get(key) !== token || client !== current) return;
+      if (error instanceof vscode.FileSystemError && error.code === 'FileNotFound') {
+        await publish({ uri: key });
+      } else {
+        output.appendLine(`更新索引失败 ${key} ${String(error)}`);
+      }
+    } finally {
+      if (reads.get(key) === token) reads.delete(key);
     }
   };
   watcher.onDidChange(onChange);
   watcher.onDidCreate(onChange);
   watcher.onDidDelete(async (uri) => {
-    await client?.sendNotification('liudungeon/fileDeleted', { uri: uri.toString() });
+    if (!isWorkspaceFile(uri.path)) return;
+    reads.delete(uri.toString());
+    await publish({ uri: uri.toString() });
   });
   context.subscriptions.push(watcher);
-
-  const saveSub = vscode.workspace.onDidSaveTextDocument(async (doc) => {
-    if (!client) return;
-    if (!/(dungeons|liudungeon)/.test(doc.uri.path)) return;
-    await client.sendNotification('liudungeon/fileChanged', {
-      uri: doc.uri.toString(),
-      text: doc.getText(),
-    });
-  });
-  context.subscriptions.push(saveSub);
+  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(async (doc) => {
+    if (!vscode.workspace.getWorkspaceFolder(doc.uri) || !isWorkspaceFile(doc.uri.path)) return;
+    reads.delete(doc.uri.toString());
+    await publish({ uri: doc.uri.toString(), text: doc.getText() });
+  }));
+  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async () => {
+    try {
+      await push();
+    } catch (error) {
+      output.appendLine(`工作区目录变化后重建索引失败 ${String(error)}`);
+    }
+  }));
+  await push();
+  if (client !== current) return;
 
   // ---- 4. 类型声明（给 VS Code 自带的 JS 智能提示用）----
   // 写到扩展自己的 globalStorage，绝不往工作区里丢 jsconfig.json / .liudungeon：
@@ -189,26 +237,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export async function deactivate(): Promise<void> {
-  await client?.stop();
+  const retired = client;
   client = undefined;
+  await retired?.stop();
 }
 
 // ==================================================================
 //  工作区文件收集
 // ==================================================================
 
-async function collectWorkspaceFiles(): Promise<Array<{ uri: string; text: string }>> {
-  const found = await vscode.workspace.findFiles(FILE_GLOB, '**/node_modules/**', 4000);
-  const more = found.length ? [] : await vscode.workspace.findFiles(FALLBACK_GLOB, '**/node_modules/**', 2000);
-  const uris = [...found, ...more];
+async function collectWorkspaceFiles(output: vscode.OutputChannel, cancelled: () => boolean): Promise<Array<{ uri: string; text: string }>> {
+  const uris = await findWorkspaceFiles<vscode.Uri>(
+    (include, exclude, limit) => vscode.workspace.findFiles(include, exclude, limit),
+    (message) => output.appendLine(message),
+  );
   const out: Array<{ uri: string; text: string }> = [];
-  for (const uri of uris) {
-    try {
-      const bytes = await vscode.workspace.fs.readFile(uri);
-      out.push({ uri: uri.toString(), text: new TextDecoder('utf-8').decode(bytes) });
-    } catch {
-      // 读不到就跳过（可能刚被删掉）
-    }
+  for (let i = 0; i < uris.length && !cancelled(); i += 12) {
+    const batch = await Promise.all(uris.slice(i, i + 12).map(async (uri) => {
+      try {
+        const bytes = await vscode.workspace.fs.readFile(uri);
+        return { uri: uri.toString(), text: new TextDecoder('utf-8').decode(bytes) };
+      } catch {
+        return undefined;
+      }
+    }));
+    for (const file of batch) if (file) out.push(file);
   }
   return out;
 }

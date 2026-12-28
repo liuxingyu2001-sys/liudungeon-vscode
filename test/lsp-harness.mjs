@@ -1155,6 +1155,39 @@ function labelDump(items) {
   closeDoc(URI.file(join(DUNGEON_ROOT, 'config.yml')).toString());
 }
 
+// Remote and virtual workspaces can share a path while referring to different files.
+{
+  const alpha = 'vscode-remote://node-a/dungeons/rename/';
+  const beta = 'vscode-remote://node-b/dungeons/rename/';
+  const virtual = 'memfs://node-a/dungeons/rename/';
+  const files = [];
+  for (const root of [beta, virtual, alpha]) {
+    const obstacles = "obstacles:\n  'gate': {}\n  boss: {}\n";
+    const monsters = 'groups:\n  "first": {}\n  last: {}\n';
+    const code = "action.create_obstacle('gate')\naction.spawn_group('first')\n";
+    for (const [file,text] of Object.entries({'config.yml':'enable: true\n', 'monsters.yml':monsters,
+      'obstacles.yml':obstacles, 'functions.js': code})) {
+      const uri=root+file;
+      files.push(uri);
+      client.notify('textDocument/didOpen', {textDocument:{uri,languageId:file.endsWith('.js')?'javascript':'yaml',version:1,text}});
+    }
+  }
+  const origin = {textDocument:{uri:alpha+'functions.js'},position:{line:0,character:26}};
+  const def = await request('textDocument/definition', origin);
+  check('跨主机跳转保留原 URI', def?.[0]?.uri===alpha+'obstacles.yml',JSON.stringify(def));
+  const refs = await request('textDocument/references', {...origin,context:{includeDeclaration:true}});
+  check('同路径的两个远端与虚拟盘互不串引用',refs?.length===2 && refs.every(r=>r.uri.startsWith(alpha)),JSON.stringify(refs));
+  const edit = await request('textDocument/rename', {...origin,newName:'entry'});
+  const change = edit?.changes?.[alpha+'obstacles.yml']?.[0];
+  check('障碍物改名覆盖定义和调用，保留外层引号', Object.keys(edit?.changes??{}).length===2 &&
+    change?.range.start.character===3 && change.range.end.character===7 && change.newText==='entry',JSON.stringify(edit));
+  const duplicate = await client.request('textDocument/rename',{...origin,newName:'boss'});
+  check('同类已有名不可覆盖',!!duplicate.error,JSON.stringify(duplicate));
+  const edit2 = await request('textDocument/rename', {...origin,position:{line:1,character:22},newName:'next'});
+  check('双引号怪物组定义只替换名字',edit2?.changes?.[alpha+'monsters.yml']?.[0]?.newText==='next',JSON.stringify(edit2));
+  for(const uri of files) closeDoc(uri);
+}
+
 // ---------- 用例 17d：快速修复（code action） ----------
 {
   // 场景 1：revive 配了方式却 count: 0 → 提供两个改法

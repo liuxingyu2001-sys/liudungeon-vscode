@@ -5,7 +5,7 @@
  * 识别规则与插件一致：副本目录必须含有 config.yml，其余文件按文件名匹配；
  * 容器节点支持中英文别名（见 Keys.getSectionMap）。
  */
-import { parseDocument, isMap, YAMLMap, YAMLSeq, Scalar } from 'yaml';
+import { LineCounter, parseDocument, isMap, YAMLMap, YAMLSeq, Scalar } from 'yaml';
 import {
   CONFIG_FILE_BY_NAME,
   CONFIG_DATA,
@@ -18,6 +18,7 @@ export interface Def {
   name: string;
   file: string;
   line: number;
+  column?: number;
   doc?: string;
 }
 
@@ -81,6 +82,8 @@ export const KNOWN_FILES = new Set(
 
 export class IndexStore {
   private byDir = new Map<string, DungeonIndex>();
+  /** 仅保留本次快照的定义。同一个 zones.yml 有区域、点位两种解析结果。 */
+  private definitions = new Map<string, { text: string; values: Def[] }>();
   /** 文件路径 → 所属副本目录。 */
   private fileToDir = new Map<string, string>();
   /** 快照里出现过的全部目录（含没被当成副本的那些）。 */
@@ -88,6 +91,8 @@ export class IndexStore {
 
   /** 用一批文件重建索引（files 是绝对路径 + 文本）。 */
   rebuild(files: Array<{ path: string; text: string }>): void {
+    const previous = this.definitions;
+    this.definitions = new Map();
     this.byDir.clear();
     this.fileToDir.clear();
     this.seenDirs.clear();
@@ -127,6 +132,13 @@ export class IndexStore {
       for (const kind of Object.keys(DEFINING_FILE) as RefKind[]) {
         const file = group.find((f) => baseName(f.path) === DEFINING_FILE[kind]);
         if (!file) continue;
+        const cacheKey = kind + ':' + file.path;
+        const last = previous.get(cacheKey);
+        if (last && last.text === file.text) {
+          this.definitions.set(cacheKey, last);
+          defs[kind] = last.values;
+          continue;
+        }
         // 点位住在 zones.yml 的「区域.<区域名>.点位」里，容器别名必须按 zones 取；
         // 按 points 取会退回 ['points']，于是所有点位都收不到。
         const containerKind: RefKind = kind === 'points' ? 'zones' : kind;
@@ -136,6 +148,7 @@ export class IndexStore {
         } else {
           defs[kind] = collectNames(file.text, file.path, containers);
         }
+        this.definitions.set(cacheKey, { text: file.text, values: defs[kind] });
       }
 
       const index: DungeonIndex = {
@@ -285,20 +298,13 @@ function keyLine(node: unknown): number {
 }
 
 /** 行号（0 基）→ 位置（1 基）由调用方转换；这里返回 0 基行。 */
-function lineOf(text: string, offset: number): number {
-  let line = 0;
-  for (let i = 0; i < offset && i < text.length; i++) {
-    if (text[i] === '\n') line++;
-  }
-  return line;
-}
-
 /**
  * 抽出一份 yml 里的“名字列表”（容器下的子键名）。
  * 找不到容器时返回空（不猜根节点，避免把配置项误当名字）。
  */
 function collectNames(text: string, file: string, containers: string[]): Def[] {
-  const doc = parseDocument(text, { keepSourceTokens: false });
+  const lines = new LineCounter();
+  const doc = parseDocument(text, { keepSourceTokens: false, lineCounter: lines });
   if (doc.errors.length && !doc.contents) return [];
   const root = doc.contents;
   if (!isMap(root)) return [];
@@ -329,10 +335,14 @@ function collectNames(text: string, file: string, containers: string[]): Def[] {
       continue;
     }
     if (containers.includes(name)) continue;
+    const offset = keyLine(item.key);
+    const loc = lines.linePos(offset);
+    const quoted = text[offset] === "'" || text[offset] === '"';
     out.push({
       name,
       file,
-      line: lineOf(text, keyLine(item.key)),
+      line: loc.line - 1,
+      column: loc.col - 1 + (quoted ? 1 : 0),
       doc: describeNode(item.value),
     });
   }
@@ -350,7 +360,8 @@ function describeNode(value: unknown): string | undefined {
 
 /** zones.yml 的命名点位：区域 → 点位 → 名字，引用写法是 `区域.点位`。 */
 function collectPoints(text: string, file: string, containers: string[]): Def[] {
-  const doc = parseDocument(text);
+  const lines = new LineCounter();
+  const doc = parseDocument(text, { lineCounter: lines });
   const root = doc.contents;
   if (!isMap(root)) return [];
   let zoneMap: YAMLMap | null = null;
@@ -376,7 +387,7 @@ function collectPoints(text: string, file: string, containers: string[]): Def[] 
       out.push({
         name: `${zoneName}.${pName}`,
         file,
-        line: lineOf(text, keyLine(p.key)),
+        line: lines.linePos(keyLine(p.key)).line - 1,
         doc: `区域「${zoneName}」的命名点位`,
       });
     }

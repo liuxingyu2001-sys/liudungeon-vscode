@@ -53,6 +53,9 @@ const index = new IndexStore();
 
 /** 工作区文件快照：绝对路径（file:// URI 字符串）→ 文本。 */
 const workspaceFiles = new Map<string, string>();
+// Keep the original URI, including authority, encoding and virtual file-system scheme.
+const sourceUris = new Map<string, string>();
+const sourcePaths = new Map<string, string>();
 
 let options: DiagnosticsOptions = {
   unknownMethod: true,
@@ -148,14 +151,14 @@ connection.onNotification('liudungeon/loadWorkspace', (payload: WorkspacePayload
 
 connection.onNotification('liudungeon/fileChanged', (payload: { uri: string; text: string }) => {
   if (!payload?.uri) return;
+  if (workspaceFiles.get(payload.uri) === payload.text) return;
   workspaceFiles.set(payload.uri, payload.text);
   rebuildIndex();
 });
 
 connection.onNotification('liudungeon/fileDeleted', (payload: { uri: string }) => {
   if (!payload?.uri) return;
-  workspaceFiles.delete(payload.uri);
-  rebuildIndex();
+  if (workspaceFiles.delete(payload.uri)) rebuildIndex();
 });
 
 /** 工作区快照 + 未保存的打开文档（引用查找与索引共用同一份数据）。 */
@@ -164,7 +167,16 @@ function snapshotFiles(): Array<{ path: string; text: string }> {
   for (const doc of documents.all()) {
     merged.set(doc.uri, doc.getText());
   }
-  return [...merged.entries()].map(([uri, text]) => ({ path: uriToPath(uri), text }));
+  for (const uri of sourcePaths.keys()) {
+    if (!merged.has(uri)) sourcePaths.delete(uri);
+  }
+  sourceUris.clear();
+  return [...merged.entries()].map(([uri, text]) => {
+    const path = sourcePaths.get(uri) ?? uriToPath(uri);
+    sourcePaths.set(uri, path);
+    sourceUris.set(path, uri);
+    return { path, text };
+  });
 }
 
 /** 用「工作区快照 + 未保存的打开文档」重建副本索引。 */
@@ -175,14 +187,17 @@ function rebuildIndex(): void {
 
 function uriToPath(uri: string): string {
   try {
-    return URI.parse(uri).fsPath;
+    const location = URI.parse(uri);
+    if (location.scheme === 'file' && !location.query && !location.fragment) return location.fsPath;
+    const scope = [location.scheme, location.authority, location.query, location.fragment];
+    return 'uri:' + encodeURIComponent(JSON.stringify(scope)) + '/' + location.path;
   } catch {
     return uri;
   }
 }
 
-function pathToFileUri(filePath: string): string {
-  return URI.file(filePath).toString();
+function pathToSourceUri(filePath: string): string {
+  return sourceUris.get(filePath) ?? URI.file(filePath).toString();
 }
 
 // ==================================================================
@@ -240,7 +255,7 @@ function referencesHere(uri: string, position: { line: number; character: number
   const symbol = symbolHere(uri, position);
   if (!symbol) return null;
   const hits = findReferences(index, snapshotFiles(), symbol.dir, symbol.kind, symbol.name).map(
-    (h) => ({ ...h, uri: h.uri || pathToFileUri(h.file) }),
+    (h) => ({ ...h, uri: h.uri || pathToSourceUri(h.file) }),
   );
   return { symbol, hits };
 }
@@ -288,13 +303,25 @@ connection.onPrepareRename((params) => {
 connection.onRenameRequest((params) => {
   const found = referencesHere(params.textDocument.uri, params.position);
   if (!found) return null;
-  if (!isRenameable(params.newName)) {
+  if (!isRenameable(found.symbol.name) || !isRenameable(params.newName)) {
     throw new Error('名字不能含空格、点号、冒号或路径分隔符（与编辑器/解析器的命名规则一致）');
   }
 
+  const { kind, dir, name } = found.symbol;
+  if (params.newName !== name && index.has(kind, dir, params.newName)) {
+    throw new Error('同一副本中已存在这个名字');
+  }
+  if (!found.hits.some(hit => hit.isDefinition)) return null;
   const changes: Record<string, Array<{ range: Range; newText: string }>> = {};
   for (const hit of found.hits) {
-    if (hit.isDefinition) continue; // 定义处由下面的"键名替换"统一处理
+    // Definition ranges already exclude quotes. Reuse them for every kind, including obstacles.
+    if (hit.isDefinition) {
+      const text = documents.get(hit.uri)?.getText() ?? workspaceFiles.get(hit.uri);
+      const line = text?.split(/\r?\n/)[hit.line];
+      if (line?.slice(hit.start, hit.start + hit.length) !== name) {
+        throw new Error('无法准确定位定义，未执行重命名');
+      }
+    }
     const list = (changes[hit.uri] ??= []);
     list.push({
       range: {
@@ -305,52 +332,15 @@ connection.onRenameRequest((params) => {
     });
   }
 
-  // 定义处：把「组名/区域名」这个键本身改掉
-  const defFile = index
-    .list()
-    .find((i) => i.dir === found.symbol.dir)
-    ?.files.find((f) => baseName(f) === REF_DEFINITION_FILE[found.symbol.kind]);
-  const def = found.hits.find((h) => h.isDefinition);
-  if (def && defFile) {
-    const defUri = pathToFileUri(defFile);
-    const list = (changes[defUri] ??= []);
-    // 定义行的形如 `  <名字>:`，键名从行首缩进之后开始
-    const text = documents.get(defUri)?.getText() ?? workspaceFiles.get(defUri) ?? '';
-    const lineText = text.split(/\r?\n/)[def.line] ?? '';
-    const indent = lineText.length - lineText.trimStart().length;
-    const quoted = /^['"]/.test(lineText.trimStart());
-    const nameInLine = lineText.indexOf(found.symbol.name, indent);
-    if (nameInLine >= 0) {
-      list.push({
-        range: {
-          start: { line: def.line, character: nameInLine },
-          end: { line: def.line, character: nameInLine + found.symbol.name.length },
-        },
-        newText: quoted ? `'${params.newName}'` : params.newName,
-      });
-    }
-  }
-
   return { changes };
 });
-
-/** 定义每种符号的文件（重命名时要知道去哪改键名）。 */
-const REF_DEFINITION_FILE: Record<string, string> = {
-  groups: 'monsters.yml',
-  zones: 'zones.yml',
-  interacts: 'interacts.yml',
-  stages: 'stages.yml',
-  tasks: 'tasks.yml',
-  rewards: 'rewards.yml',
-  points: 'zones.yml',
-};
 
 /** 名字合法性：与编辑器 / 解析器的规则一致（不能含点号、空格、冒号、路径分隔符）。 */
 function isRenameable(name: string): boolean {
   if (!name || name.trim() !== name) return false;
   if (name.length > 64) return false;
   if (/[.\s:/\\]/.test(name)) return false;
-  if (name.startsWith('.')) return false;
+  if (/['"`#{}[\],]/.test(name)) return false;
   return true;
 }
 
@@ -456,9 +446,9 @@ async function validate(doc: TextDocument): Promise<void> {
   connection.sendDiagnostics({ uri: doc.uri, diagnostics });
 }
 
-documents.onDidChangeContent((e) => {
+documents.onDidChangeContent(() => {
+  // rebuildIndex 已包含所有已打开文档的诊断。
   rebuildIndex();
-  void validate(e.document);
 });
 
 documents.onDidClose((e) => {

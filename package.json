@@ -130,7 +130,7 @@
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node test/lsp-harness.mjs && node scripts/sync-docs.mjs --check && node scripts/gen-plugin-config.mjs --check",
+    "test": "npm run build && node test/workspace.mjs && node test/lsp-harness.mjs && node scripts/sync-docs.mjs --check && node scripts/gen-plugin-config.mjs --check",
     "sync:docs": "node scripts/sync-docs.mjs",
     "sync:plugin-config": "node scripts/gen-plugin-config.mjs",
     "verify:vsix": "node scripts/check-vsix.mjs",

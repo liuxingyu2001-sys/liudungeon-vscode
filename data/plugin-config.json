@@ -13,6 +13,14 @@
       "required": false
     },
     {
+      "path": "plain-material-tickets-only",
+      "key": "plain-material-tickets-only",
+      "type": "布尔",
+      "doc": "为 true 时，旧门票“材质名[:数量]”按原版物品完整匹配，避免消耗同材质的特殊物品。\n默认 false 保留按材质扣除的旧规则。不影响 LiuLib 完整物品规格。",
+      "aliases": [],
+      "required": false
+    },
+    {
       "path": "server-id",
       "key": "server-id",
       "type": "文本",

@@ -249,7 +249,7 @@ export function findReferences(
       ? (files.find((f) => f.path === defFile)?.text ?? '').split(/\r?\n/)[def.line] ?? ''
       : '';
     const indent = defLineText.length - defLineText.trimStart().length;
-    const at = defLineText ? Math.max(indent, defLineText.indexOf(def.name, indent)) : 0;
+    const at = def.column ?? (defLineText ? Math.max(indent, defLineText.indexOf(def.name, indent)) : 0);
     hits.push({
       file: defFile ?? `${dir}/${DEF_FILE[kind]}`,
       uri: '',
